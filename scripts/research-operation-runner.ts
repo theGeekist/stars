@@ -6,6 +6,7 @@ import type { ResearchOperation } from "../src/research-operations";
 const operation = Bun.env.STARS_OPERATION as ResearchOperation | undefined;
 const allowed: ResearchOperation[] = [
 	"stars:lists",
+	"stars:createList",
 	"stars:listRepos",
 	"stars:stars",
 	"stars:unlisted",

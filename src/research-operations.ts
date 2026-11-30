@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 
 export const OPERATION_NAMES = [
 	"stars:lists",
+	"stars:createList",
 	"stars:listRepos",
 	"stars:stars",
 	"stars:unlisted",
@@ -134,6 +135,18 @@ export function validateOperationInput(
 		case "setup:testModelConnectivity":
 			if (Object.keys(input).length) rejectUnknown(input, []);
 			break;
+		case "stars:createList": {
+			rejectUnknown(input, ["name", "description", "isPrivate"]);
+			const name = boundedString(input, "name", 100, true);
+			const description = boundedString(input, "description", 500);
+			if (name === undefined) invalid("name is required.");
+			args = {
+				name,
+				isPrivate: booleanValue(input, "isPrivate", true),
+			};
+			if (description !== undefined) args.description = description;
+			break;
+		}
 		case "setup:updatePrompts":
 			rejectUnknown(input, ["forcePlaceholder"]);
 			args = {
@@ -292,6 +305,7 @@ export function operationRequiresSharedLock(
 ): boolean {
 	return (
 		operation.startsWith("ingest:") ||
+		operation.startsWith("stars:create") ||
 		operation === "topics:enrich" ||
 		operation === "setup:updatePrompts" ||
 		operation === "setup:writeModelConfig" ||

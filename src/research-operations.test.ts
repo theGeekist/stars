@@ -9,6 +9,7 @@ describe("research MCP operation validation", () => {
 	it("covers every existing public dispatcher operation plus topic enrichment", () => {
 		expect(OPERATION_NAMES).toEqual([
 			"stars:lists",
+			"stars:createList",
 			"stars:listRepos",
 			"stars:stars",
 			"stars:unlisted",

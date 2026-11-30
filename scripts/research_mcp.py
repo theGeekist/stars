@@ -13,7 +13,12 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 import httpx
-from mcp.server.fastmcp import FastMCP
+try:
+    from mcp.server.mcpserver import MCPServer as FastMCP
+    from mcp.server.mcpserver.exceptions import ToolError
+except ImportError:
+    from mcp.server.fastmcp import FastMCP
+    from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
@@ -23,7 +28,7 @@ API_ORIGIN = urlsplit(API_BASE)
 if API_ORIGIN.scheme != "http" or API_ORIGIN.hostname != "127.0.0.1" or API_ORIGIN.path:
     raise RuntimeError("STARS_API_URL must be an HTTP origin on 127.0.0.1")
 MAX_RESPONSE_BYTES = 60_000
-TIMEOUT_SECONDS = 8.0
+TIMEOUT_SECONDS = 30.0
 
 mcp = FastMCP(
     "Geekist Stars",
@@ -97,22 +102,28 @@ async def _request(method: str, path: str, *, params: dict[str, object] | None =
         try:
             payload = response.json()
         except ValueError:
-            payload = {"error": f"Stars API returned HTTP {response.status_code}"}
+            raise ToolError(_compact({
+                "error": "stars_api_invalid_response",
+                "message": f"The local Stars API returned non-JSON data (HTTP {response.status_code}).",
+            })) from None
         if response.status_code >= 400:
-            return _compact(payload)
+            raise ToolError(_compact(payload))
         encoded = _compact(payload).encode("utf-8")
         if len(encoded) > MAX_RESPONSE_BYTES:
-            return _compact({
+            raise ToolError(_compact({
                 "error": "response_too_large",
                 "message": "Narrow the query or request a smaller page; no evidence was discarded silently.",
                 "responseBytes": len(encoded),
                 "maximumBytes": MAX_RESPONSE_BYTES,
-            })
+            }))
         return encoded.decode("utf-8")
     except httpx.TimeoutException:
-        return _compact({"error": "stars_api_timeout", "message": "The local Stars API did not respond within eight seconds."})
+        raise ToolError(_compact({
+            "error": "stars_api_timeout",
+            "message": f"The local Stars API did not respond within {TIMEOUT_SECONDS:g} seconds.",
+        })) from None
     except httpx.RequestError as error:
-        return _compact({"error": "stars_api_unavailable", "message": type(error).__name__})
+        raise ToolError(_compact({"error": "stars_api_unavailable", "message": type(error).__name__})) from None
 
 
 async def _get(path: str, params: dict[str, object] | None = None) -> str:
@@ -202,6 +213,19 @@ async def stars_search_discoveries(
 async def stars_fetch_lists() -> str:
     """Fetch the authenticated GitHub account's current list names and metadata without changing the local Stars catalogue or GitHub. Requires the host's configured GitHub CLI identity."""
     return await _start("stars:lists")
+
+
+@mcp.tool(annotations=GITHUB_WRITE)
+async def stars_create_list(
+    name: Annotated[str, Field(min_length=1, max_length=100, description="Name for the new GitHub List.")],
+    description: Annotated[str | None, Field(default=None, max_length=500, description="Optional list description.")] = None,
+    is_private: bool = True,
+) -> str:
+    """Create a new GitHub List for the configured account. This changes GitHub, defaults to a private list, and queues on the shared Stars run lock. The list is not added to the local Stars catalogue until a later ingestion."""
+    values = {"name": name, "isPrivate": is_private}
+    if description is not None:
+        values["description"] = description
+    return await _start("stars:createList", values)
 
 
 @mcp.tool(annotations=REMOTE_READ)

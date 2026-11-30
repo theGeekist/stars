@@ -1,27 +1,21 @@
 # Geekist Stars MCP
 
-Stars is available through the existing Geekist MCP Hub at
-`https://mcp.geekist.co/mcp`. The endpoint remains behind the shared Cloudflare
-Access owner OAuth flow. In ChatGPT web, add a custom MCP server, enter this
-URL, choose OAuth, then review the discovered tools. No Stars-specific token is
-needed. The current ChatGPT connection flow is documented in the [OpenAI
-connection guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
+Stars is available directly at `https://stars.geekist.co/mcp` and through the combined endpoint at `https://hub.geekist.co/mcp`. Both use the shared Cloudflare Access owner OAuth flow. Add the plain HTTPS URL as an OAuth MCP connection; no Stars-specific token is needed.
 
-The Hub prefixes these tools with `stars__`. Tools have typed inputs and
-descriptions that state their data source and effects.
+The direct endpoint uses native names such as `stars_overview`. The combined endpoint prefixes them with `stars_research__`; the examples below use those qualified names. Tools have typed inputs and descriptions that state their data source and effects.
 
 ## Research and catalogue reads
 
-- `stars__stars_overview` reports catalogue and research coverage, saved score
+- `stars_research__stars_overview` reports catalogue and research coverage, saved score
   freshness, and discovery availability.
-- `stars__stars_search_repositories` searches the saved catalogue by text,
+- `stars_research__stars_search_repositories` searches the saved catalogue by text,
   list, topic, language, stars, score, metadata and coverage.
-- `stars__stars_repository_profile` returns saved metadata, summaries, topics,
+- `stars_research__stars_repository_profile` returns saved metadata, summaries, topics,
   list membership, score history, provenance and discovery references. README
   and evidence bodies are opt-in and bounded.
-- `stars__stars_explore_topics` lists saved topics or resolves aliases,
+- `stars_research__stars_explore_topics` lists saved topics or resolves aliases,
   related topics and associated repositories.
-- `stars__stars_search_discoveries` retrieves saved discovery targets, source
+- `stars_research__stars_search_discoveries` retrieves saved discovery targets, source
   references and previous research. Evidence bodies are opt-in.
 
 These tools read stored Stars data; they do not refresh GitHub or fill missing
@@ -30,16 +24,19 @@ inventing evidence.
 
 ## GitHub fetches and ingestion
 
-- `stars__stars_fetch_lists` reads the configured GitHub account's current
+- `stars_research__stars_fetch_lists` reads the configured GitHub account's current
   Lists and metadata.
-- `stars__stars_fetch_list_repositories` reads repositories from one exact
+- `stars_research__stars_create_list` creates a new GitHub List for the configured
+  account. It defaults to private and does not add the list to the local
+  catalogue; ingest later to make it available to WordPress binding.
+- `stars_research__stars_fetch_list_repositories` reads repositories from one exact
   GitHub List.
-- `stars__stars_fetch_starred_repositories` reads the account's starred
+- `stars_research__stars_fetch_starred_repositories` reads the account's starred
   repositories.
-- `stars__stars_get_unlisted_repositories` lists unlisted repositories already
+- `stars_research__stars_get_unlisted_repositories` lists unlisted repositories already
   present in the local catalogue.
-- `stars__stars_ingest_all`, `stars__stars_ingest_list_repositories`, and
-  `stars__stars_ingest_unlisted_repositories` fetch from GitHub and write
+- `stars_research__stars_ingest_all`, `stars_research__stars_ingest_list_repositories`, and
+  `stars_research__stars_ingest_unlisted_repositories` fetch from GitHub and write
   repository data and memberships to the local SQLite catalogue. Ingestion
   does not delete stale catalogue rows.
 
@@ -49,14 +46,14 @@ tool arguments or results.
 
 ## Summaries, scores and topics
 
-- `stars__stars_summarise_repositories` and
-  `stars__stars_summarise_repository` use the host's configured model. Both
+- `stars_research__stars_summarise_repositories` and
+  `stars_research__stars_summarise_repository` use the host's configured model. Both
   default to `dry_run=true`; set it to false to save generated summaries.
-- `stars__stars_score_repositories` and
-  `stars__stars_score_repository` default to `dry_run=true`. Applying scores
+- `stars_research__stars_score_repositories` and
+  `stars_research__stars_score_repository` default to `dry_run=true`. Applying scores
   saves score history and can update GitHub List membership under the configured
   curation policy.
-- `stars__stars_enrich_topics` reads repository topics and writes refreshed
+- `stars_research__stars_enrich_topics` reads repository topics and writes refreshed
   topic metadata, aliases and relationships to the local catalogue.
 
 Model and GitHub credentials stay on the host. Mutating long-running operations
@@ -66,17 +63,17 @@ that operation releases the lock; it does not fail immediately or overlap.
 
 ## Setup operations and job control
 
-- `stars__stars_get_prompts` reads fixed Stars prompt configuration;
-  `stars__stars_get_prompt_state` checks whether it matches its template; and
-  `stars__stars_update_prompts` regenerates those fixed local prompt files.
-- `stars__stars_get_model_config` reads the saved model name and endpoint,
-  without returning API keys. `stars__stars_set_model_config` replaces the
+- `stars_research__stars_get_prompts` reads fixed Stars prompt configuration;
+  `stars_research__stars_get_prompt_state` checks whether it matches its template; and
+  `stars_research__stars_update_prompts` regenerates those fixed local prompt files.
+- `stars_research__stars_get_model_config` reads the saved model name and endpoint,
+  without returning API keys. `stars_research__stars_set_model_config` replaces the
   saved config. It accepts only an HTTP(S) endpoint without embedded
   credentials; omitted fields are cleared.
-- `stars__stars_test_model_connectivity` probes the configured model service.
-- `stars__stars_operation_status` lists queued, running or completed jobs, or
+- `stars_research__stars_test_model_connectivity` probes the configured model service.
+- `stars_research__stars_operation_status` lists queued, running or completed jobs, or
   retrieves a job by its returned
-  id. `stars__stars_cancel_operation` removes a queued job before it starts, or
+  id. `stars_research__stars_cancel_operation` removes a queued job before it starts, or
   stops a running worker. This is not a rollback; changes already committed
   locally or applied to GitHub remain.
 
@@ -93,8 +90,7 @@ accept a finite operation allowlist and validated JSON fields. They cannot
 select a database path, run SQL or shell commands, access arbitrary files, or
 provide GitHub/model credentials. The existing Fedora MCP SDK adapter calls
 these fixed routes. The shared Rust Gateway bridges stdio to Streamable HTTP;
-the Hub forwards it under the `stars__` prefix. The raw API and Gateway have no
-public route.
+the combined Gateway forwards it under the `stars_research__` prefix. The raw API remains loopback-only; both public MCP routes require Access authentication.
 
 Public MCP traffic continues through the existing Cloudflare Access owner
 OAuth, Worker and Tunnel route. A public unauthenticated MCP request must
@@ -104,11 +100,13 @@ refresh its tool catalogue after an update.
 Operational checks:
 
 ```sh
-systemctl --user status geekist-stars-research-api.service stars-research-mcp-gateway.service mcp-hub.service
+systemctl --user status geekist-stars-research-api.service stars-research-mcp-gateway.service mcp-geekist-gateway.service
 curl --fail http://127.0.0.1:8788/health
-curl -i https://mcp.geekist.co/mcp
+curl -i https://hub.geekist.co/mcp
 ```
 
 The first operation smoke test should inspect active jobs and use a fetch or
 dry-run scoring/summary tool. Start ingestion or an apply-mode model operation
 only when its stated effects are intended.
+
+The stdio adapter gives local API requests 30 seconds, within the Gateway backend budget. Transport failures, HTTP errors, invalid JSON and oversized responses set the MCP error flag. Long operation work remains asynchronous; poll `stars_operation_status` with its returned operation ID.
