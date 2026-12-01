@@ -29,7 +29,13 @@ export type OperationInput = Record<string, string | number | boolean>;
 export interface OperationJob {
 	id: number;
 	operation: ResearchOperation;
-	state: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+	state:
+		| "queued"
+		| "running"
+		| "cancelling"
+		| "succeeded"
+		| "failed"
+		| "cancelled";
 	startedAt: string;
 	finishedAt?: string;
 	result?: string;
@@ -40,6 +46,14 @@ export interface OperationJob {
 
 const MAX_OUTPUT_BYTES = 48_000;
 const MAX_RETAINED_JOBS = 40;
+
+function isActive(job: OperationJob): boolean {
+	return (
+		job.state === "queued" ||
+		job.state === "running" ||
+		job.state === "cancelling"
+	);
+}
 const LOCK_PATH =
 	Bun.env.STARS_RUN_LOCK ??
 	resolve(
@@ -138,7 +152,10 @@ export function validateOperationInput(
 		case "stars:createList": {
 			rejectUnknown(input, ["name", "description", "isPrivate"]);
 			const name = boundedString(input, "name", 100, true);
-			const description = boundedString(input, "description", 500);
+			const description =
+				input.description === ""
+					? undefined
+					: boundedString(input, "description", 500);
 			if (name === undefined) invalid("name is required.");
 			args = {
 				name,
@@ -317,8 +334,9 @@ export function operationRequiresSharedLock(
 export async function startResearchOperation(
 	operation: ResearchOperation,
 	args: OperationInput,
+	options: { lockPath?: string; runnerPath?: string } = {},
 ): Promise<OperationJob> {
-	if ([...jobs.values()].filter((job) => job.state === "running").length >= 8)
+	if ([...jobs.values()].filter(isActive).length >= 8)
 		throw new Error(
 			"Stars has reached the eight-job limit; check operation status before retrying.",
 		);
@@ -331,12 +349,12 @@ export async function startResearchOperation(
 				"-E",
 				"75",
 				"--no-fork",
-				LOCK_PATH,
+				options.lockPath ?? LOCK_PATH,
 				process.execPath,
 				"run",
-				RUNNER_PATH,
+				options.runnerPath ?? RUNNER_PATH,
 			]
-		: [process.execPath, "run", RUNNER_PATH];
+		: [process.execPath, "run", options.runnerPath ?? RUNNER_PATH];
 	const child = Bun.spawn(command, {
 		stdin: "pipe",
 		stdout: "pipe",
@@ -356,15 +374,18 @@ export async function startResearchOperation(
 	jobs.set(job.id, job);
 	while (jobs.size > MAX_RETAINED_JOBS) {
 		const oldestFinished = [...jobs.values()].find(
-			(candidate) => candidate.state !== "running",
+			(candidate) => !isActive(candidate),
 		);
 		if (!oldestFinished) break;
 		jobs.delete(oldestFinished.id);
 	}
 	const stdoutPromise = readTail(child.stdout, MAX_OUTPUT_BYTES + 1_000);
+	let markerTail = "";
 	const stderrPromise = readTail(child.stderr, 8_000, (chunk) => {
-		if (chunk.includes("STARS_OPERATION_STARTED") && job.state === "queued")
+		const text = markerTail + chunk;
+		if (text.includes("STARS_OPERATION_STARTED") && job.state === "queued")
 			job.state = "running";
+		markerTail = text.slice(-"STARS_OPERATION_STARTED".length);
 	});
 	child.stdin.write(JSON.stringify(args));
 	child.stdin.end();
@@ -375,7 +396,12 @@ export async function startResearchOperation(
 			stderrPromise,
 		]);
 		job.finishedAt = new Date().toISOString();
-		if (job.state === "cancelled") return;
+		if (job.state === "cancelling" && exitCode !== 0 && child.signalCode) {
+			job.state = "cancelled";
+			job.output =
+				"Worker termination confirmed; completed writes are not rolled back.";
+			return;
+		}
 		if (exitCode === 0) {
 			job.state = "succeeded";
 			job.result = boundedResult(stdout.trim());
@@ -388,14 +414,22 @@ export async function startResearchOperation(
 				? "The operation waited 24 hours but the shared Stars run lock remained occupied; the operation did not start."
 				: stderr.trim().slice(-2_000) ||
 					`Operation process exited with code ${exitCode}.`;
-	})();
+	})().catch(async (error: unknown) => {
+		// Never free an admission slot while its worker still owns the lock.
+		await child.exited.catch(() => undefined);
+		job.finishedAt = new Date().toISOString();
+		job.state = "failed";
+		job.error = error instanceof Error ? error.message : String(error);
+	});
 	return job;
 }
 
 export function listResearchOperations(): Array<Omit<OperationJob, "process">> {
-	return [...jobs.values()]
-		.slice(-20)
-		.map(({ process: _process, result: _result, ...job }) => ({ ...job }));
+	const all = [...jobs.values()];
+	return [
+		...all.filter(isActive),
+		...all.filter((job) => !isActive(job)).slice(-20),
+	].map(({ process: _process, result: _result, ...job }) => ({ ...job }));
 }
 
 export function getResearchOperation(
@@ -410,12 +444,26 @@ export function getResearchOperation(
 export function cancelResearchOperation(id: number): boolean {
 	const job = jobs.get(id);
 	if (!job || (job.state !== "running" && job.state !== "queued")) return false;
-	const wasQueued = job.state === "queued";
-	job.state = "cancelled";
-	job.finishedAt = new Date().toISOString();
 	job.process.kill("SIGTERM");
-	job.output = wasQueued
-		? "Cancelled while waiting for the shared Stars run lock; the operation had not started."
-		: "Worker stopped on request; completed writes are not rolled back.";
+	job.state = "cancelling";
+	job.output =
+		"Termination requested; inspect status for the final outcome. Completed writes are not rolled back.";
+	const escalation = setTimeout(() => {
+		if (
+			job.state === "cancelling" &&
+			job.process.exitCode === null &&
+			job.process.signalCode === null
+		) {
+			try {
+				job.process.kill("SIGKILL");
+			} catch {
+				// The worker may have exited between the status check and signal.
+			}
+		}
+	}, 5_000);
+	void job.process.exited.then(
+		() => clearTimeout(escalation),
+		() => clearTimeout(escalation),
+	);
 	return true;
 }

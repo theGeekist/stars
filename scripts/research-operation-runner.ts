@@ -1,6 +1,7 @@
 import { dispatchCommand, type DispatchKind } from "../src/api/dispatch";
 import { enrichAllRepoTopics } from "../src/api/topics";
 import * as setup from "../src/api/setup.public";
+import { explicitOperationFailure } from "../src/operation-result";
 import type { ResearchOperation } from "../src/research-operations";
 
 const operation = Bun.env.STARS_OPERATION as ResearchOperation | undefined;
@@ -77,15 +78,31 @@ if (!operation || !allowed.includes(operation)) {
 			case "setup:testModelConnectivity":
 				result = await setup.testModelConnectivity();
 				break;
-			default:
+			default: {
+				const saved =
+					operation.startsWith("summaries:") || operation.startsWith("ranking:")
+						? setup.readModelConfig()
+						: undefined;
+				const modelConfig =
+					saved && (saved.model || saved.host)
+						? setup.resolveSavedModelConfig(saved)
+						: undefined;
 				result = await dispatchCommand(
 					operation as DispatchKind,
-					{ args } as never,
+					{
+						args: modelConfig ? { ...args, modelConfig } : args,
+					} as never,
 				);
+			}
 		}
 		if (result === undefined) result = { ok: true };
 		if (result && typeof result === "object" && !Array.isArray(result)) {
 			const record = result as Record<string, unknown>;
+			const failure = explicitOperationFailure(record);
+			if (failure !== undefined) {
+				console.error(failure);
+				process.exitCode = 1;
+			}
 			if (Array.isArray(record.items) && record.items.length > 25) {
 				result = {
 					...record,

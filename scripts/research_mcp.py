@@ -221,7 +221,7 @@ async def stars_create_list(
     description: Annotated[str | None, Field(default=None, max_length=500, description="Optional list description.")] = None,
     is_private: bool = True,
 ) -> str:
-    """Create a new GitHub List for the configured account. This changes GitHub, defaults to a private list, and queues on the shared Stars run lock. The list is not added to the local Stars catalogue until a later ingestion."""
+    """Create a new GitHub List for the configured account. This changes GitHub, defaults to a private list, and queues on the shared Stars run lock. The list is not added to the local Stars catalogue until a later ingestion. If creation fails ambiguously, inspect GitHub before retrying; the mutation is not automatically replayed."""
     values = {"name": name, "isPrivate": is_private}
     if description is not None:
         values["description"] = description
@@ -250,7 +250,7 @@ async def stars_get_unlisted_repositories() -> str:
 
 @mcp.tool(annotations=LOCAL_WRITE)
 async def stars_ingest_all() -> str:
-    """Fetch list-backed and unlisted repository data from GitHub and ingest it into the local Stars SQLite catalogue. This writes repository metadata and list memberships; it does not delete stale rows. Long-running work uses the shared Stars lock. Inspect active jobs before starting another ingest."""
+    """Import list-backed and unlisted repository data from the existing local export directory into the Stars SQLite catalogue. This does not fetch GitHub. This writes repository metadata and list memberships; it does not delete stale rows. Long-running work uses the shared Stars lock. Inspect active jobs before starting another ingest."""
     return await _start("ingest:all")
 
 
@@ -339,7 +339,7 @@ async def stars_set_model_config(
     host: Annotated[str | None, Field(default=None, max_length=500, description="Absolute HTTP(S) model endpoint without embedded credentials; omit to clear the saved host field.")] = None,
     clear: bool = False,
 ) -> str:
-    """Replace the saved Stars model configuration with a model and/or endpoint; omitted fields are cleared. Use clear=true explicitly to remove the whole configuration. The endpoint must be HTTP or HTTPS without embedded username/password credentials. This does not accept or reveal API keys."""
+    """Replace the saved Stars model configuration with a model and/or endpoint used by subsequent MCP summary, ranking and connectivity operations; omitted fields fall back to environment defaults. Use clear=true explicitly to remove the whole configuration. The endpoint must be HTTP or HTTPS without embedded username/password credentials. This does not accept or reveal API keys. When an environment API key is configured, the endpoint must match its operator-configured endpoint."""
     values = {key: value for key, value in {"model": model, "host": host, "clear": clear}.items() if value is not None}
     return await _start("setup:writeModelConfig", values)
 
@@ -354,7 +354,7 @@ async def stars_test_model_connectivity() -> str:
 async def stars_operation_status(
     operation_id: Annotated[int | None, Field(default=None, ge=1, description="Job id returned when an operation starts; omit to list retained jobs.")] = None,
 ) -> str:
-    """Inspect a queued, running, or completed Stars operation. Supply an id returned by an operation tool to retrieve its state and bounded result; omit it to list jobs held by this API process."""
+    """Inspect a queued, running, cancelling, or completed Stars operation. Supply an id returned by an operation tool to retrieve its state and bounded result; omit it to list jobs held by this API process."""
     if operation_id is None:
         return await _get("/operations/jobs")
     return await _get(f"/operations/jobs/{operation_id}")
@@ -364,7 +364,7 @@ async def stars_operation_status(
 async def stars_cancel_operation(
     operation_id: Annotated[int, Field(ge=1, description="Job id returned when an operation starts.")],
 ) -> str:
-    """Cancel a Stars operation. A job still queued on the shared run lock is removed before it starts; a running worker is terminated abruptly, so local writes and GitHub changes already completed remain. Check status first."""
+    """Cancel a Stars operation. Request worker termination; cancellation remains pending until process exit is confirmed. Local writes and GitHub changes already completed remain. Check status for the final outcome."""
     return await _request("POST", f"/operations/jobs/{operation_id}/cancel", body={})
 
 

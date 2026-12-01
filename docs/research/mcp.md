@@ -35,7 +35,9 @@ inventing evidence.
   repositories.
 - `stars_research__stars_get_unlisted_repositories` lists unlisted repositories already
   present in the local catalogue.
-- `stars_research__stars_ingest_all`, `stars_research__stars_ingest_list_repositories`, and
+- `stars_research__stars_ingest_all` imports the existing local export
+  directory without fetching GitHub.
+- `stars_research__stars_ingest_list_repositories` and
   `stars_research__stars_ingest_unlisted_repositories` fetch from GitHub and write
   repository data and memberships to the local SQLite catalogue. Ingestion
   does not delete stale catalogue rows.
@@ -68,14 +70,18 @@ that operation releases the lock; it does not fail immediately or overlap.
   `stars_research__stars_update_prompts` regenerates those fixed local prompt files.
 - `stars_research__stars_get_model_config` reads the saved model name and endpoint,
   without returning API keys. `stars_research__stars_set_model_config` replaces the
-  saved config. It accepts only an HTTP(S) endpoint without embedded
-  credentials; omitted fields are cleared.
+  saved config. Subsequent MCP summary, ranking and connectivity operations use
+  saved fields in preference to environment defaults. Omitted fields fall back
+  to the environment. Scheduled services keep their existing configuration. An
+  endpoint must be HTTP(S), without embedded credentials, and must match the
+  operator-configured endpoint when an environment API key exists.
 - `stars_research__stars_test_model_connectivity` probes the configured model service.
-- `stars_research__stars_operation_status` lists queued, running or completed jobs, or
-  retrieves a job by its returned
-  id. `stars_research__stars_cancel_operation` removes a queued job before it starts, or
-  stops a running worker. This is not a rollback; changes already committed
-  locally or applied to GitHub remain.
+- `stars_research__stars_operation_status` lists all active jobs and recent
+  completed jobs, or retrieves a job by its returned id.
+  `stars_research__stars_cancel_operation` requests termination; the job remains
+  active until the worker exits. This is not a rollback; changes already
+  committed locally or applied to GitHub remain. Failed jobs do not prevent
+  other workers or scheduled services from acquiring the lock.
 
 Long-running operations return a job id promptly. Poll status to retrieve the
 final bounded result. Repository/list fetch results include at most 25 items

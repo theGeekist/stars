@@ -55,7 +55,7 @@ Establish what Stars can expose immediately and what is genuinely missing. Inspe
 ## Delivery evidence
 
 - Read the merged PR #6, its review findings, Fedora estate runbook, Stars service runbook, MCP Hub and shared Gateway conventions.
-- Verified actual database path and service port: `/var/lib/geekist-local/repolists.db`, `127.0.0.1:8788`, dedicated read-only research unit.
+- Verified actual database path and service port: `/var/lib/geekist-local/repolists.db`, `127.0.0.1:8788`, dedicated research unit with a read-only query connection and separate mutating operation workers.
 - Recorded current coverage and research gaps in `docs/research/architecture.md`; source code and live service state are distinguished.
 - Reused the existing MCP Hub, loopback Gateway and Cloudflare Access route. No separate public endpoint was added.
 - Validation: local health and overview reads succeeded; public unauthenticated MCP returned 401 with OAuth challenge. Internal authenticated-owner browser call remains unverified because browser control was unavailable.

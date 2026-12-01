@@ -82,7 +82,9 @@ const runListsEdgesPageDefault = makeRunner(LISTS_EDGES_PAGE);
 const runListItemsAtEdgeDefault = makeRunner(LIST_ITEMS_AT_EDGE);
 const runViewerStarIdsDefault = makeRunner(VIEWER_STAR_IDS);
 const runUpdateListsForItemDefault = makeRunner(M_UPDATE_LISTS_FOR_ITEM);
-const runCreateUserListDefault = makeRunner(M_CREATE_USER_LIST);
+const runCreateUserListDefault = makeRunner(M_CREATE_USER_LIST, undefined, {
+	replay: false,
+});
 
 function bind(exec?: GhExec) {
 	return {

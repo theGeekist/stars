@@ -83,9 +83,9 @@ Bun.serve({
 				const cancelled = cancelResearchOperation(id);
 				return Response.json(
 					cancelled
-						? { ok: true, id, state: "cancelled" }
+						? { ok: true, id, state: "cancelling" }
 						: { error: "Operation is not running" },
-					{ status: cancelled ? 200 : 409 },
+					{ status: cancelled ? 202 : 409 },
 				);
 			}
 			const job = getResearchOperation(id);

@@ -37,10 +37,14 @@ nested evidence, validated pagination and stable ordering.
 `POST /operations?name=...` accepts only the names in
 `src/research-operations.ts` and validates each operation's bounded fields. It
 returns a job id. `GET /operations/jobs` and `GET /operations/jobs/:id` report
-job state and bounded results; `POST /operations/jobs/:id/cancel` terminates a
-worker process. Mutating catalogue/configuration operations use the existing
+job state and bounded results; `POST /operations/jobs/:id/cancel` requests
+worker termination (202, `cancelling`). The terminal outcome is reported after
+exit. Mutating catalogue/configuration operations use the existing
 Stars run lock with a 24-hour wait; lock ownership produces a queued job rather
-than an immediate failure. Cancellation is not a rollback: local commits and
+than an immediate failure. The eight-job admission limit includes queued,
+running and cancelling workers. Terminal failures release admission slots and do
+not prevent independent services from proceeding. Cancellation is not a rollback:
+local commits and
 GitHub List changes already completed remain.
 
 The allowlist covers the public list/star fetch and ingestion operations,
