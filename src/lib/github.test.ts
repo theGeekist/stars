@@ -190,3 +190,39 @@ describe("github retry behavior", () => {
 		expect(calls[0].url).toContain("https://api.github.com/graphql");
 	});
 });
+
+describe("non-replayable GraphQL operations", () => {
+	it("does not replay a mutation after a lost response", async () => {
+		let calls = 0;
+		const fakeFetch: FetchLike = async () => {
+			calls++;
+			throw new Error("response lost after request");
+		};
+		await expect(
+			githubGraphQL(
+				"t",
+				"mutation CreateList {}",
+				{},
+				{ fetchImpl: fakeFetch, replay: false },
+			),
+		).rejects.toThrow("response lost");
+		expect(calls).toBe(1);
+	});
+
+	it("does not replay a mutation after a server error", async () => {
+		let calls = 0;
+		const fakeFetch: FetchLike = async () => {
+			calls++;
+			return new Response("ambiguous", { status: 500 });
+		};
+		await expect(
+			githubGraphQL(
+				"t",
+				"mutation CreateList {}",
+				{},
+				{ fetchImpl: fakeFetch, replay: false },
+			),
+		).rejects.toThrow("500");
+		expect(calls).toBe(1);
+	});
+});

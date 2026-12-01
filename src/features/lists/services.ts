@@ -67,12 +67,24 @@ export const M_UPDATE_LISTS_FOR_ITEM = gql`
   }
 `;
 
+/** Mutation: create a user-curated GitHub List. */
+export const M_CREATE_USER_LIST = gql`
+  mutation CreateUserList($name: String!, $description: String, $isPrivate: Boolean!) {
+    createUserList(input: { name: $name, description: $description, isPrivate: $isPrivate }) {
+      list { id name description isPrivate slug }
+    }
+  }
+`;
+
 /* ─────────── Runners (bind once; allow test injection) ─────────── */
 
 const runListsEdgesPageDefault = makeRunner(LISTS_EDGES_PAGE);
 const runListItemsAtEdgeDefault = makeRunner(LIST_ITEMS_AT_EDGE);
 const runViewerStarIdsDefault = makeRunner(VIEWER_STAR_IDS);
 const runUpdateListsForItemDefault = makeRunner(M_UPDATE_LISTS_FOR_ITEM);
+const runCreateUserListDefault = makeRunner(M_CREATE_USER_LIST, undefined, {
+	replay: false,
+});
 
 function bind(exec?: GhExec) {
 	return {
@@ -88,6 +100,9 @@ function bind(exec?: GhExec) {
 		runUpdateListsForItem: exec
 			? makeRunner(M_UPDATE_LISTS_FOR_ITEM, exec)
 			: runUpdateListsForItemDefault,
+		runCreateUserList: exec
+			? makeRunner(M_CREATE_USER_LIST, exec)
+			: runCreateUserListDefault,
 	};
 }
 
@@ -177,6 +192,39 @@ export async function updateRepoListsOnGitHub(
 ): Promise<void> {
 	const { runUpdateListsForItem } = bind(exec);
 	await runUpdateListsForItem(token, { itemId: repoGlobalId, listIds });
+}
+
+/** Create a new GitHub List for the authenticated user. */
+export async function createUserListOnGitHub(
+	token: string,
+	name: string,
+	description: string | null,
+	isPrivate: boolean,
+	exec?: GhExec,
+): Promise<{
+	id: string;
+	name: string;
+	description: string | null;
+	isPrivate: boolean;
+	slug: string;
+}> {
+	const { runCreateUserList } = bind(exec);
+	const result = (await runCreateUserList(token, {
+		name,
+		description,
+		isPrivate,
+	})) as {
+		createUserList: {
+			list: {
+				id: string;
+				name: string;
+				description: string | null;
+				isPrivate: boolean;
+				slug: string;
+			};
+		};
+	};
+	return result.createUserList.list;
 }
 
 /* ─────────── High-level GH-only APIs (no DB) ─────────── */

@@ -28,6 +28,13 @@ export interface StarsFetchDependencies {
 	createStarsService: typeof createStarsService;
 }
 
+export interface CreateListOptions {
+	name: string;
+	description?: string | null;
+	isPrivate?: boolean;
+	GITHUB_TOKEN?: string;
+}
+
 export type StarListSummary = StarList & { slug: string };
 
 export interface ListsFetchResult {
@@ -89,6 +96,22 @@ export async function fetchLists(
 		items: out,
 		stats: { count: out.length, fetchedAt: new Date().toISOString() },
 	};
+}
+
+/** Create one GitHub List for the configured authenticated user. */
+export async function createList({
+	name,
+	description = null,
+	isPrivate = true,
+	GITHUB_TOKEN,
+}: CreateListOptions) {
+	const token = resolveGithubToken({
+		override: GITHUB_TOKEN,
+		help: "Set GITHUB_TOKEN or pass options.GITHUB_TOKEN to create a list.",
+	});
+	if (!name.trim()) throw new Error("name required");
+	const { createUserListOnGitHub } = await import("@features/lists/services");
+	return createUserListOnGitHub(token, name.trim(), description, isPrivate);
 }
 
 /** Fetch repositories belonging to a single GitHub List by its name. */

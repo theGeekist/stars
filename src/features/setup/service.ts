@@ -162,14 +162,22 @@ Return JSON.
 	log.success(`Wrote prompts → ${outFile}`);
 }
 
-export async function testOllamaReady(): Promise<{
+export async function testOllamaReady(config?: {
+	model: string;
+	host?: string;
+	apiKey?: string;
+}): Promise<{
 	ok: boolean;
 	reason?: string;
 }> {
-	const model = Bun.env.OLLAMA_MODEL ?? "";
+	const model = config?.model ?? Bun.env.OLLAMA_MODEL ?? "";
 	if (!model) return { ok: false, reason: "OLLAMA_MODEL not set" };
 	try {
-		const svc = createOllamaService({ model });
+		const svc = createOllamaService({
+			model,
+			endpoint: config?.host,
+			apiKey: config?.apiKey,
+		});
 		// Minimal noop call to verify we can reach the model
 		const schema = { type: "object", additionalProperties: true } as const;
 		await svc.generatePromptAndSend("system", "ok", { schema });
