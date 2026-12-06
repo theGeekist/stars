@@ -934,7 +934,18 @@ function handleDiscoveries(url: URL, db: Database): Response {
 	});
 }
 
+function handleDiscoverySeeds(url: URL, db: Database): Response {
+  const after=integerParam(url.searchParams,"after",0,0,Number.MAX_SAFE_INTEGER);
+  const limit=integerParam(url.searchParams,"limit",50,1,100);
+  if(after===null||limit===null)return response({error:"Invalid seed page"},400);
+  const found=rows(db,`SELECT r.id,r.repo_id,r.name_with_owner,r.url,r.updated_at,r.topics,
+    (SELECT json_group_array(l.slug) FROM list_repo lr JOIN list l ON l.id=lr.list_id WHERE lr.repo_id=r.id) AS lists
+    FROM repo r WHERE r.id>? AND r.repo_id IS NOT NULL AND r.repo_id<>'' ORDER BY r.id LIMIT ?`,[after,limit]);
+  return response({repositories:found.map(r=>({repoId:r.repo_id,nameWithOwner:r.name_with_owner,url:r.url,revision:r.updated_at,topics:parseJson(r.topics,[]),lists:parseJson(r.lists,[])})),nextAfter:Number(found.at(-1)?.id??after),hasMore:found.length===limit});
+}
+
 export function handleResearchApi(url: URL, db: Database): Response | null {
+  if(url.pathname==="/research/discovery-seeds")return db.transaction(()=>handleDiscoverySeeds(url,db)).deferred();
 	if (url.pathname === "/research/overview")
 		return db.transaction(() => handleOverview(db)).deferred();
 	if (url.pathname === "/research/repositories")
