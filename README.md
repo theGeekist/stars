@@ -143,7 +143,7 @@ The root module [src/index.ts](src/index.ts) exports the following namespaces. S
 | `ranking`         | `rankAll`, `rankOne` and curation policy exports. Apply mode can persist scores and update GitHub List membership.                                                                                                                            |
 | `setup`           | Prompt state and template updates, `.modelrc.json` reads/writes and model connectivity checks. Saving `.modelrc.json` does not itself select a model for every API.                                                                           |
 | `discovery`       | `backfillCollections`, `createDiscoveryService`, `githubDiscovery` and `createFetchConsumer`, with their input types. `work()` selects current targets; `research(consumer)` runs a consumer with item-level outcomes.                        |
-| `dispatchCommand` | Typed dispatch for summaries, ranking, Stars/List reads and ingest operations. Discovery, topics and setup do not currently have dispatcher keys.                                                                                             |
+| `dispatchCommand` | Typed dispatch for summaries, ranking, Stars/List reads and creation, and ingest operations. Discovery, topics and setup do not currently have dispatcher keys.                                                                               |
 
 For example, inspect one repository without applying ranking changes:
 
@@ -161,7 +161,7 @@ Summaries prefer explicit `deps` over `modelConfig`, then use environment defaul
 
 ## Local web interface and HTTP API
 
-`bun run dev` starts [src/server.ts](src/server.ts) on port 8788 by default and serves the assets in `public`; set `STARS_API_PORT` to override the port. `bun run serve` runs the same server in watch mode. In the Geekist environment, external access goes through the common MCP bridge and Cloudflare deployment boundary; the local HTTP service supplies the API routes.
+`bun run dev` starts [src/server.ts](src/server.ts) on port 8788 by default and serves the assets in `public`; set `STARS_API_PORT` to override the port. `bun run serve` runs the same server in watch mode. In the Geekist environment, the OAuth MCP endpoints are `https://stars.geekist.co/mcp` and the combined `https://hub.geekist.co/mcp`; the local HTTP service supplies the API routes. See the [MCP guide](docs/research/mcp.md) for native and qualified tool names.
 
 | Route                                  | Purpose                                                                                                                                                                                                                                                                        |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

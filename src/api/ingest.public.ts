@@ -35,7 +35,7 @@ export interface IngestPublicDependencies {
 	ingestFromData: typeof ingestFromData;
 }
 
-/** Options for full list + unlisted ingestion from remote sources. */
+/** Options for full list + unlisted ingestion from local exports. */
 export interface IngestOptions extends IngestBaseOptions {
 	// NOTE: optional export directory if ingesting from prior on-disk export
 	dir?: string;
@@ -50,7 +50,7 @@ export interface IngestUnlistedOptions extends IngestBaseOptions {}
 /** Options for ingesting data from memory without remote fetches. */
 export interface IngestFromMemoryOptions extends IngestBaseOptions {}
 
-/** Ingest both list-based and unlisted repositories (network + DB writes). */
+/** Ingest both list-based and unlisted repositories from local exports (DB writes; no remote fetch). */
 export async function ingestAll(
 	options: IngestOptions = {},
 ): Promise<IngestReturn> {

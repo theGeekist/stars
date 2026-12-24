@@ -40,9 +40,15 @@ export async function githubGraphQL<T>(
 	token: string,
 	query: string,
 	variables?: Record<string, unknown>,
-	fetchImplOrOpts?: FetchLike | { signal?: AbortSignal; fetchImpl?: FetchLike },
+	fetchImplOrOpts?:
+		| FetchLike
+		| { signal?: AbortSignal; fetchImpl?: FetchLike; replay?: boolean },
 ): Promise<T> {
 	let externalSignal: AbortSignal | undefined;
+	const attempts =
+		typeof fetchImplOrOpts === "object" && fetchImplOrOpts?.replay === false
+			? 1
+			: MAX_RETRIES;
 	let doFetch: FetchLike | typeof fetch | undefined;
 	if (typeof fetchImplOrOpts === "function") {
 		doFetch = fetchImplOrOpts as FetchLike;
@@ -57,7 +63,7 @@ export async function githubGraphQL<T>(
 	const apiVersion = Bun.env.GITHUB_API_VERSION ?? "2022-11-28";
 	const body = JSON.stringify({ query, variables });
 
-	for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+	for (let attempt = 0; attempt < attempts; attempt++) {
 		const controller = new AbortController();
 		const onExternalAbort = () => controller.abort();
 		const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
@@ -71,7 +77,7 @@ export async function githubGraphQL<T>(
 
 		try {
 			log.debug(
-				`GraphQL POST attempt ${attempt + 1}/${MAX_RETRIES} timeout=${DEFAULT_TIMEOUT_MS}ms`,
+				`GraphQL POST attempt ${attempt + 1}/${attempts} timeout=${DEFAULT_TIMEOUT_MS}ms`,
 			);
 			const res = await doFetch(GITHUB_GQL, {
 				method: "POST",
@@ -90,7 +96,7 @@ export async function githubGraphQL<T>(
 			if (externalSignal)
 				externalSignal.removeEventListener("abort", onExternalAbort);
 
-			if (shouldRetry(res.status) && attempt < MAX_RETRIES - 1) {
+			if (shouldRetry(res.status) && attempt < attempts - 1) {
 				const backoff = jitter(Math.min(32000, BASE_DELAY_MS * 2 ** attempt));
 				log.debug(
 					`GraphQL retry: attempt ${attempt + 1} status=${res.status} backoff=${backoff}ms`,
@@ -115,7 +121,7 @@ export async function githubGraphQL<T>(
 			clearTimeout(timer);
 			if (externalSignal)
 				externalSignal.removeEventListener("abort", onExternalAbort);
-			if (attempt === MAX_RETRIES - 1)
+			if (attempt === attempts - 1)
 				throw err instanceof Error ? err : new Error(String(err));
 		}
 	}
@@ -168,6 +174,7 @@ export function makeRunner<T>(
 		query: string,
 		vars?: Record<string, unknown>,
 	) => Promise<T>,
+	opts?: { replay?: boolean },
 ) {
 	return async (
 		token: string,
@@ -176,6 +183,6 @@ export function makeRunner<T>(
 		if (execFn) {
 			return execFn(token, query, variables);
 		}
-		return githubGraphQL<T>(token, query, variables);
+		return githubGraphQL<T>(token, query, variables, opts);
 	};
 }

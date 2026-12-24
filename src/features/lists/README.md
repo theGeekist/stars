@@ -4,7 +4,7 @@ Utilities and services for working with GitHub **Lists** and local membership.
 Provides **read** helpers (candidates to categorise, current membership, list defs/IDs) and **apply** helpers (reconcile local DB, push to GitHub via GraphQL).
 
 - Local storage: SQLite (via `withDB`)
-- Remote ops: GitHub GraphQL (`updateUserListsForItem`)
+- Remote ops: GitHub GraphQL (`createUserList`, `updateUserListsForItem`)
 - DI-friendly: inject `Database` and a `ghGraphQL` runner for tests
 
 ---

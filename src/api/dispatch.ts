@@ -25,6 +25,7 @@ import {
 } from "./ranking.public";
 import {
 	fetchLists,
+	createList,
 	fetchReposFromList,
 	fetchStars,
 	fetchUnlistedStars,
@@ -44,6 +45,7 @@ export type DispatchKind =
 	| "ranking:all"
 	| "ranking:one"
 	| "stars:lists"
+	| "stars:createList"
 	| "stars:listRepos"
 	| "stars:stars"
 	| "stars:unlisted"
@@ -55,6 +57,11 @@ export type DispatchKind =
 interface StarsListReposArgs extends StarsFetchOptions {
 	listName: string;
 }
+interface StarsCreateListArgs extends StarsFetchOptions {
+	name: string;
+	description?: string;
+	isPrivate: boolean;
+}
 interface StarsUnlistedArgs extends StarsFetchOptions {
 	db?: Parameters<typeof fetchUnlistedStars>[0];
 }
@@ -65,6 +72,7 @@ type DispatchArgsMap = {
 	"ranking:all": RankAllOptions;
 	"ranking:one": RankOneOptions;
 	"stars:lists": StarsFetchOptions;
+	"stars:createList": StarsCreateListArgs;
 	"stars:listRepos": StarsListReposArgs;
 	"stars:stars": StarsFetchOptions;
 	"stars:unlisted": StarsUnlistedArgs;
@@ -87,6 +95,7 @@ const handlers: HandlerMap = {
 	"ranking:all": (args) => rankAll(args),
 	"ranking:one": (args) => rankOne(args),
 	"stars:lists": (args) => fetchLists(args),
+	"stars:createList": (args) => createList(args),
 	"stars:listRepos": (args) => fetchReposFromList(args.listName, args),
 	"stars:stars": (args) => fetchStars(args),
 	"stars:unlisted": (args) => fetchUnlistedStars(args.db, args),
